@@ -1,0 +1,82 @@
+name: Test and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Test cleanup without changing the host
+        run: python3 -m unittest discover -s tests -v
+      - name: Lint cleanup
+        run: shellcheck scripts/cleanup.sh
+
+  runners:
+    needs: unit
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Record available disk space
+        run: echo "SPACE_BEFORE=$(df -B1 --output=avail / | tail -1 | xargs)" >> "$GITHUB_ENV"
+      - name: Free disk space
+        uses: ./
+      - name: Verify cleanup
+        run: |
+          available=$(df -B1 --output=avail / | tail -1 | xargs)
+          if ((available <= SPACE_BEFORE)); then
+            echo '::error::Cleanup did not increase available disk space.'
+            exit 1
+          fi
+          for directory in /usr/share/dotnet /usr/local/lib/android /opt/hostedtoolcache; do
+            if [[ -e $directory ]]; then
+              echo "::error::Cleanup left $directory behind."
+              exit 1
+            fi
+          done
+          git --version
+          docker --version
+      - name: Verify repeated cleanup
+        uses: ./
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [unit, runners]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Publish version after successful runner tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(<VERSION)
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::VERSION must contain a semantic version.'
+            exit 1
+          fi
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published."
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" \
+              --title "$tag" --notes-file CHANGELOG.md
+          fi
