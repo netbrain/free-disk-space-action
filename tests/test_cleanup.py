@@ -68,7 +68,6 @@ class CleanupTests(unittest.TestCase):
 
     def test_purges_only_installed_packages_across_runner_versions(self):
         for version, packages in {
-            "22.04": ["google-cloud-sdk", "gfortran-12", "mysql-server-8.0", "php8.1-cli"],
             "24.04": ["google-cloud-cli", "gfortran-14", "mysql-server-8.0", "php8.3-cli"],
             "26.04": ["google-cloud-cli", "gfortran-15", "mysql-server-8.4", "php8.5-cli"],
         }.items():

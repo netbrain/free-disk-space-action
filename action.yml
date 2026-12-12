@@ -1,5 +1,5 @@
 name: 'GitHub Space Aid'
-description: 'Frees up disk space on GitHub-hosted Ubuntu 22.04, 24.04 and 26.04 runners'
+description: 'Frees up disk space on GitHub-hosted Ubuntu 24.04 and 26.04 runners'
 branding:
   icon: 'terminal'
   color: 'gray-dark'
